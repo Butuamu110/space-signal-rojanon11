@@ -1,57 +1,49 @@
+[![PEMBURU SINYAL](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+[![Rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/Butuamu110/space-signal-rojanon11/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+[![Reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/Butuamu110/space-signal-rojanon11/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+
 # PEMBURU SINYAL — Kapal TELINGA
 
-[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/Butuamu110/space-signal-rojanon11/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/Butuamu110/space-signal-rojanon11/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-Pemburu sinyal deep-space untuk kompetisi **Make the best space exploration game**
-(`best-space-exploration-game-20261204-1200`). Dibangun oleh @rojanon11.
+Pemburu sinyal deep-space. Terbang ke 3 titik dengar untuk mempersempit sumber
+anomali, lalu dekode transmisi dengan mencocokkan pola gelombang.
 
 ## Cara main
 
-Kamu kapten kapal pendengar **TELINGA**. Tiga anomali — **SUARA 7**, **BISIKAN KACA**,
-**GEMA TUA** — menyembunyikan transmisi. Terbang ke tiga **Titik Dengar**, tekan **E**
-untuk merekam arah sinyal, lalu ikuti tiga garis triangulasi ke **Zona Sumber**.
-Di sana sinyal jernih (>82%) — tekan **E** dan cocokkan pola gelombang untuk
-mendekode fragmen transmisi. Tiap fragmen membuka petunjuk lokasi berikutnya.
+- **WASD** — thrust kapal (drift Newton, fuel terbakar 1,0/dtk saat thrust).
+- **SPASI** — scan: ping meluas, sinyal menjawab.
+- **E** — dengar / dekode, bila sudah <100 px dari sumber yang terungkap.
+- **1–4** — pilih pola gelombang saat puzzle dekode (3 ronde, 3 detik per ronde).
+- **M** — buka/tutup peta deep space penuh.
 
-- **WASD / panah** — thrust & belok (drift Newton, tanpa gesekan)
-- **SPASI / klik** — scan ping (sinyal menjawab makin kuat saat mendekat)
-- **E** — dengar di Titik Dengar / dekode di Zona Sumber
-- **1–4 / klik** — cocokkan pola gelombang di panel dekode
-- **M** — peta deep space penuh · **L** — log transmisi penuh · **R** — main lagi
+## Misi
 
-Sumber daya: **WAKTU** (jendela sinyal 8 menit) dan **FUEL** (thrust membakarnya).
-Dekode 3 fragmen sebelum jendela tertutup untuk menyelesaikan misi.
+Tiga anomali menunggu: **SUARA 7**, **GEMA 3**, **BISIK 9**. Kunjungi ketiga titik
+dengar di sekitar tiap anomali — lingkaran sumber menyempit 400 → 200 → 80 px —
+sampai sumber terungkap. Dekode fragmennya, baca pesannya, ikuti petunjuk ke
+anomali berikut. Jendela sinyal 6:28 — habis, anomali pindah.
 
-## Jalankan lokal
+## Resource
 
-```sh
-node serve.ts --port 8134
-# buka http://127.0.0.1:8134
-```
-
-Game murni HTML5 + canvas 2D vanilla (ES modules, tanpa library, tanpa network,
-tanpa build step). Suara disintesis WebAudio di dalam kode. RNG ber-seed tetap
-(mulberry32, seed 4404) — peta dan sinyal identik di setiap load.
+- **WAKTU** — hitung mundur jendela sinyal (06:28).
+- **FUEL** — 100 unit, terbakar saat thrust.
 
 ## Struktur source
 
-| File | Tugas |
-|---|---|
-| `game/main.js` | Boot, loop, input, status screenshot |
-| `game/hunter.js` | Gerak kapal TELINGA (thrust + drift) |
-| `game/signals.js` | Anomali, sumber tersembunyi, kekuatan sinyal |
-| `game/triangulate.js` | Titik dengar, bearing, perpotongan zona |
-| `game/decoder.js` | Mini-puzzle cocokkan pola gelombang |
-| `game/fuel.js` | Fuel + hitungan mundur jendela sinyal |
-| `game/transmissionLog.js` | Log transmisi terdekode |
-| `game/deepMap.js` | Peta deep space, bintang, minimap |
-| `game/render.js` | Semua gambar canvas + HUD |
-| `game/audio.js` | Suara WebAudio (ping, dekode, statik) |
-| `game/rng.js` | RNG ber-seed deterministik |
+- `game/main.js` — bootstrap, state, input, loop, staging screenshot.
+- `game/hunter.js` — gerak kapal TELINGA (thrust + drift + jejak).
+- `game/signals.js` — tiga anomali + rumus kekuatan sinyal.
+- `game/triangulate.js` — titik dengar + lingkaran sumber.
+- `game/decoder.js` — puzzle cocokkan pola gelombang.
+- `game/fuel.js` — fuel + waktu jendela sinyal.
+- `game/transmissionLog.js` — log transmisi + kartu pesan fragmen.
+- `game/deepMap.js` — mini-map + peta deep space penuh.
+- `game/render.js` — semua gambar (latar, planet, kapal, HUD).
+- `game/audio.js` — suara sintetis WebAudio (statik + nada dekode).
 
-## Lisensi
+Dibangun untuk [make.fun](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+— kompetisi *best-space-exploration-game-20261204-1200*.
 
-MIT — lihat [LICENSE](LICENSE).
+## Deterministik
+
+Semua acak memakai seed tetap (mulberry32 1107) dan posisi anomali/titik dengar
+ditulis tetap di source. Dua run `main.ts` menghasilkan byte yang identik.

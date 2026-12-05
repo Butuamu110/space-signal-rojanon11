@@ -1,33 +1,37 @@
-// fuel.js — the two resources that make every route a decision:
-// FUEL (burned by thrust) and WAKTU (the signal window counting down).
-// Both are plain numbers on the shared state; this file only owns their rules.
+// fuel.js — dua resource: FUEL kapal dan WAKTU jendela sinyal.
+// Satu tugas: angka resource + format tampilan + aturan bakar/habis.
+// Jendela sinyal: 6:28 (388 detik) — habis = anomali pindah ke target berikut.
 
+export const WINDOW_SECONDS = 388; // 6:28
 export const FUEL_MAX = 100;
-export const WINDOW_SECONDS = 480;
+export const FUEL_BURN_PER_SEC = 1.0; // bakar 1,0/dtk saat thrust
 
-// Thrust burns fuel fast; coasting burns a trickle for life support.
-export function burnFuel(state, thrusting, dt) {
-  if (state.phase !== 'play') return;
-  const rate = thrusting ? 1.15 : 0.12;
-  state.fuel = Math.max(0, state.fuel - rate * dt);
+export function createResources() {
+  return { fuel: FUEL_MAX, timeLeft: WINDOW_SECONDS };
 }
 
-// The signal window ticks down in real seconds while playing.
-export function tickWindow(state, dt) {
-  if (state.phase !== 'play') return;
-  state.time = Math.max(0, state.time - dt);
-  if (state.time <= 0) {
-    state.phase = 'lost';
-    state.lostReason = 'JENDELA SINYAL TERTUTUP — transmisi hilang di gelap.';
+// Bakar fuel selama thrust menyala; kembalikan fuel sesudah dibakar.
+export function burnFuel(res, dt, thrusting) {
+  if (thrusting && res.fuel > 0) {
+    res.fuel = Math.max(0, res.fuel - FUEL_BURN_PER_SEC * dt);
   }
+  return res.fuel;
 }
 
-// Fuel left as a 0..1 fraction, for the HUD bar width.
-export function fuelFraction(state) {
-  return state.fuel / FUEL_MAX;
+// Hitung mundur jendela; kembalikan true tepat saat waktu habis.
+export function tickTime(res, dt) {
+  res.timeLeft -= dt;
+  if (res.timeLeft <= 0) {
+    res.timeLeft = WINDOW_SECONDS;
+    return true;
+  }
+  return false;
 }
 
-// Whole seconds left, for the big HUD readout.
-export function secondsLeft(state) {
-  return Math.ceil(state.time);
+// Format "06:28" dari detik tersisa.
+export function fmtTime(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
 }

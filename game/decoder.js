@@ -1,53 +1,67 @@
-// decoder.js — the decode mini-puzzle: match the wave pattern.
-// The fragment shows a target row of four wave glyphs; the hunter taps the
-// matching glyphs in order (click or keys 1–4). A wrong tap bursts static
-// and clears the row; a full match decodes the fragment.
+// decoder.js — mini-puzzle dekode: cocokkan pola gelombang yang tampil.
+// Satu tugas: mesin puzzle 3 ronde (3 detik per ronde, tombol 1-4).
+// Pola yang tampil dipilih deterministik dari nomor fragmen + ronde (tanpa acak bebas).
 
-import { gameRandom } from './rng.js';
+// Empat pola gelombang yang bisa dipilih pemain (tombol 1-4).
+export const PATTERNS = [
+  { name: 'GELOMBANG 1', kind: 'sine1' },
+  { name: 'GELOMBANG 2', kind: 'sine2' },
+  { name: 'GELOMBANG 3', kind: 'kotak' },
+  { name: 'GELOMBANG 4', kind: 'ganda' },
+];
 
-export const GLYPHS = ['▲', '●', '◆', '▼'];
-
-// Fresh target pattern for a fragment, drawn from the seeded stream.
-export function newTarget() {
-  const out = [];
-  for (let i = 0; i < 4; i++) out.push(GLYPHS[Math.floor(gameRandom() * 4)]);
-  return out;
+// Nilai gelombang pada posisi x (0..1) untuk satu jenis pola.
+export function waveValue(kind, x) {
+  if (kind === 'sine1') return Math.sin(x * Math.PI * 2);
+  if (kind === 'sine2') return Math.sin(x * Math.PI * 4);
+  if (kind === 'kotak') return Math.sin(x * Math.PI * 2) > 0 ? 0.85 : -0.85;
+  return Math.sin(x * Math.PI * 2) * 0.7 + Math.sin(x * Math.PI * 4) * 0.3;
 }
 
-// Open the decoder on the current fragment.
-export function openDecoder(state) {
-  state.decoder.open = true;
-  state.decoder.target = newTarget();
-  state.decoder.picked = [];
-  state.decoder.wrong = 0;
+// Pola yang ditampilkan di ronde ini — deterministik dari fragmen + ronde.
+export function shownPattern(fragmentIdx, round) {
+  return (fragmentIdx * 2 + round) % 4;
 }
 
-// Tap one glyph: returns 'match' | 'wrong' | 'done'.
-export function tapGlyph(state, glyph) {
-  const d = state.decoder;
-  if (!d.open) return 'match';
-  const want = d.target[d.picked.length];
-  if (glyph !== want) {
-    d.picked = [];
-    d.wrong += 1;
-    state.time = Math.max(0, state.time - 5);
-    return 'wrong';
+export function createDecoder() {
+  return { active: false, round: 0, shown: 0, timer: 0, solved: 0 };
+}
+
+export function startDecode(dec, fragmentIdx) {
+  dec.active = true;
+  dec.round = 1;
+  dec.solved = 0;
+  dec.shown = shownPattern(fragmentIdx, 1);
+  dec.timer = 3; // 3 detik per ronde
+}
+
+// Pilihan pemain (0-3). Kembalikan 'benar' | 'salah' | 'selesai' | 'tutup'.
+export function choosePattern(dec, n, fragmentIdx) {
+  if (!dec.active) return 'tutup';
+  if (n === dec.shown) {
+    dec.solved++;
+    if (dec.solved >= 3) {
+      dec.active = false;
+      return 'selesai';
+    }
+    dec.round++;
+    dec.shown = shownPattern(fragmentIdx, dec.round);
+    dec.timer = 3;
+    return 'benar';
   }
-  d.picked.push(glyph);
-  if (d.picked.length >= d.target.length) {
-    d.open = false;
-    return 'done';
-  }
-  return 'match';
+  return 'salah';
 }
 
-// How many glyphs of the pattern are already matched — HUD progress dots.
-export function matchedCount(state) {
-  return state.decoder.picked.length;
+// Waktu ronde habis (3 detik lewat): ronde diacak ulang dengan pola baru yang sama
+// deterministiknya — pemain mengulang ronde itu, bukan mengulang dari ronde 1.
+export function decoderTimeout(dec, fragmentIdx) {
+  dec.shown = shownPattern(fragmentIdx, dec.round);
+  dec.timer = 3;
 }
 
-// Close the decoder without decoding (the fragment stays waiting).
-export function closeDecoder(state) {
-  state.decoder.open = false;
-  state.decoder.picked = [];
+// Batalkan dekode (pemain terbang menjauh dari sumber).
+export function cancelDecode(dec) {
+  dec.active = false;
+  dec.round = 0;
+  dec.timer = 0;
 }

@@ -1,42 +1,70 @@
-// hunter.js — the ship TELINGA: Newtonian thrust and drift.
-// No friction in the dark: thrust adds velocity, the ship keeps gliding,
-// and the trail shows the drift so thrust is visible on screen.
+// hunter.js — gerak kapal TELINGA: thrust WASD + drift, parabola menghadap sinyal.
+// Satu tugas: fisika kapal dan jejak thrust. Gambar kapal ada di render.js.
+export const THRUST_ACCEL = 130; // px/s^2 — sesuai spek v2
+export const MAX_SPEED = 260; // px/s
+export const DRIFT_DAMP = 0.22; // redaman ringan: kapal meluncur (drift), tidak berhenti mendadak
 
-export const SHIP_RADIUS = 16;
-
-export function newShip(x, y) {
-  return { x, y, vx: 0, vy: 0, angle: -Math.PI / 2, trail: [] };
+export function createShip(x, y) {
+  return {
+    x: x, y: y, vx: 0, vy: 0,
+    angle: -Math.PI / 2, // hadap awal: ke atas
+    thrusting: false,
+    trail: [], // jejak thrust: {x, y, life}
+    ringPhase: 0, // fase gelombang sinyal yang memancar dari kapal
+  };
 }
 
-// One physics step: accelerate along the facing angle, cap speed, drift.
-export function stepShip(ship, thrusting, dt) {
-  if (thrusting) {
-    const accel = 260;
-    ship.vx += Math.cos(ship.angle) * accel * dt;
-    ship.vy += Math.sin(ship.angle) * accel * dt;
+// keys: {up, down, left, right} boolean. Kembalikan true bila thrust menyala.
+export function updateShip(ship, keys, dt) {
+  let ax = 0, ay = 0;
+  if (keys.left) ax -= 1;
+  if (keys.right) ax += 1;
+  if (keys.up) ay -= 1;
+  if (keys.down) ay += 1;
+  const mag = Math.hypot(ax, ay);
+  ship.thrusting = mag > 0;
+  if (mag > 0) {
+    ship.vx += (ax / mag) * THRUST_ACCEL * dt;
+    ship.vy += (ay / mag) * THRUST_ACCEL * dt;
   }
+  // Drift: kecepatan bertahan, hanya melambat pelan.
+  const damp = Math.exp(-DRIFT_DAMP * dt);
+  ship.vx *= damp;
+  ship.vy *= damp;
   const speed = Math.hypot(ship.vx, ship.vy);
-  const max = 320;
-  if (speed > max) {
-    ship.vx = (ship.vx / speed) * max;
-    ship.vy = (ship.vy / speed) * max;
+  if (speed > MAX_SPEED) {
+    ship.vx = (ship.vx / speed) * MAX_SPEED;
+    ship.vy = (ship.vy / speed) * MAX_SPEED;
   }
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
-  // Soft world edge: the deep map pushes the ship back instead of a wall.
-  ship.x = Math.max(60, Math.min(3540, ship.x));
-  ship.y = Math.max(60, Math.min(2540, ship.y));
-  // Trail: keep the last 26 positions for the drift ribbon.
-  ship.trail.push({ x: ship.x, y: ship.y });
-  if (ship.trail.length > 26) ship.trail.shift();
+  // Pantul lembut di tepi dunia (1280x720): kapal tidak keluar frame.
+  if (ship.x < 30) { ship.x = 30; ship.vx = Math.abs(ship.vx) * 0.5; }
+  if (ship.x > 1250) { ship.x = 1250; ship.vx = -Math.abs(ship.vx) * 0.5; }
+  if (ship.y < 140) { ship.y = 140; ship.vy = Math.abs(ship.vy) * 0.5; }
+  if (ship.y > 690) { ship.y = 690; ship.vy = -Math.abs(ship.vy) * 0.5; }
+  // Hadap kapal mengikuti arah gerak bila sedang melaju.
+  if (speed > 24) ship.angle = Math.atan2(ship.vy, ship.vx);
+  // Jejak thrust: titik api di belakang kapal, memudar.
+  if (ship.thrusting) {
+    const bx = ship.x - Math.cos(ship.angle) * 26;
+    const by = ship.y - Math.sin(ship.angle) * 26;
+    ship.trail.push({ x: bx, y: by, life: 1 });
+  }
+  for (const p of ship.trail) p.life -= dt * 2.2;
+  ship.trail = ship.trail.filter((p) => p.life > 0);
+  if (ship.trail.length > 26) ship.trail.splice(0, ship.trail.length - 26);
+  // Gelombang sinyal memancar tiap 1,2 detik.
+  ship.ringPhase = (ship.ringPhase + dt / 1.2) % 1;
+  return ship.thrusting;
 }
 
-// Steer with A/D or arrow keys: rotate the facing angle.
-export function steerShip(ship, dir, dt) {
-  ship.angle += dir * 2.9 * dt;
+// Sudut parabola: selalu menghadap sumber sinyal yang sedang diburu.
+export function dishAngleTo(ship, tx, ty) {
+  return Math.atan2(ty - ship.y, tx - ship.x);
 }
 
-// Current speed in world units per second — shown on the HUD as velocity.
+// Kecepatan kapal saat ini (px/s) — dipakai HUD kecil dan uji tabrakan lunak.
 export function shipSpeed(ship) {
   return Math.hypot(ship.vx, ship.vy);
 }

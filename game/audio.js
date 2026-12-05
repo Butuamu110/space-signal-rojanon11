@@ -1,82 +1,78 @@
-// audio.js — all sound is synthesized with WebAudio inside this file:
-// no audio assets, no network. A ping blip, a decode arpeggio, a static
-// burst for a wrong glyph, and a soft hum that clears as the signal rises.
+// audio.js — suara sintetis WebAudio: statik yang menjernih saat mendekat + nada dekode.
+// Satu tugas: semua suara game. Tanpa file aset, tanpa network. Aman di headless:
+// semua pemanggilan dibungkus try/catch dan diam bila AudioContext tidak tersedia.
 
-let ctx = null;
-let humNodes = null;
+let actx = null;
+let noiseGain = null;
+let started = false;
 
-function ensureContext() {
-  if (!ctx) {
+// Panggil dari gestur pertama pemain (klik / tombol) — browser menuntut itu.
+export function initAudio() {
+  if (started) return;
+  started = true;
+  try {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
+    if (!AC) return;
+    actx = new AC();
+    // Statik: buffer noise putih 2 detik, di-loop lewat gain (volume diatur setStatic).
+    const len = actx.sampleRate * 2;
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const data = buf.getChannelData(0);
+    let seed = 1107;
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      data[i] = (seed / 4294967296) * 2 - 1;
+    }
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = actx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+    filter.Q.value = 0.6;
+    noiseGain = actx.createGain();
+    noiseGain.gain.value = 0;
+    src.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(actx.destination);
+    src.start();
+  } catch (e) {
+    actx = null;
   }
-  if (ctx.state === 'suspended') ctx.resume();
-  return ctx;
 }
 
-// Short sine blip, pitch sliding down — the scan ping answering back.
-export function playPing(strength) {
-  const ac = ensureContext();
-  if (!ac) return;
-  const osc = ac.createOscillator();
-  const gain = ac.createGain();
-  const freq = 620 + strength * 4;
-  osc.frequency.setValueAtTime(freq, ac.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(240, ac.currentTime + 0.35);
-  gain.gain.setValueAtTime(0.12, ac.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.4);
-  osc.connect(gain).connect(ac.destination);
-  osc.start();
-  osc.stop(ac.currentTime + 0.42);
+// Volume statik mengikuti kekuatan sinyal: dekat = jernih (statik pelan + nada tinggi).
+export function setStatic(level) {
+  try {
+    if (noiseGain && actx) noiseGain.gain.value = Math.max(0, 0.045 * (1 - level));
+  } catch (e) { /* diam */ }
 }
 
-// Rising four-note arpeggio when a fragment decodes — the discovery landing.
-export function playDecode() {
-  const ac = ensureContext();
-  if (!ac) return;
-  [523, 659, 784, 1047].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    const t = ac.currentTime + i * 0.09;
-    osc.frequency.setValueAtTime(f, t);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    osc.connect(gain).connect(ac.destination);
-    osc.start(t);
-    osc.stop(t + 0.55);
-  });
+// Satu nada pendek (sine) — dipakai untuk klik, kunjungan, dan deret dekode.
+export function playTone(freq, dur, type, vol) {
+  try {
+    if (!actx) return;
+    const o = actx.createOscillator();
+    const g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.08, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + (dur || 0.15));
+    o.connect(g);
+    g.connect(actx.destination);
+    o.start();
+    o.stop(actx.currentTime + (dur || 0.15));
+  } catch (e) { /* diam */ }
 }
 
-// Harsh static burst for a wrong glyph in the decoder.
-export function playStatic() {
-  const ac = ensureContext();
-  if (!ac) return;
-  const len = Math.floor(ac.sampleRate * 0.18);
-  const buf = ac.createBuffer(1, len, ac.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.25;
-  const src = ac.createBufferSource();
-  src.buffer = buf;
-  src.connect(ac.destination);
-  src.start();
+// Deret nada sukses dekode: tiga nada naik — discovery "mendarat" di telinga.
+export function playDecodeSuccess() {
+  playTone(660, 0.16, 'sine', 0.09);
+  setTimeout(function () { playTone(880, 0.16, 'sine', 0.09); }, 120);
+  setTimeout(function () { playTone(990, 0.3, 'sine', 0.1); }, 240);
 }
 
-// Soft two-note chime when a bearing is recorded at a listen point.
-export function playBearing() {
-  const ac = ensureContext();
-  if (!ac) return;
-  [392, 587].forEach((f, i) => {
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    const t = ac.currentTime + i * 0.07;
-    osc.frequency.setValueAtTime(f, t);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.1, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    osc.connect(gain).connect(ac.destination);
-    osc.start(t);
-    osc.stop(t + 0.45);
-  });
+// Nada kunjungan titik dengar: satu denting pendek.
+export function playVisit() {
+  playTone(520, 0.12, 'triangle', 0.07);
 }

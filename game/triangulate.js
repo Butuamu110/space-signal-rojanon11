@@ -1,66 +1,47 @@
-// triangulate.js — triangulation: fly to three listen points, record a
-// bearing at each, and the three lines narrow the source to one zone.
-// A bearing is only as good as the ear that took it, so each line carries
-// a small fixed error and the zone is the honest overlap of all three.
+// triangulate.js — triangulasi: 3 titik dengar mempersempit lingkaran sumber.
+// Satu tugas: titik dengar per anomali, radius lingkaran sumber, status terungkap.
+// Titik dengar diletakkan tetap per anomali (bukan acak) supaya peta mudah dibaca.
 
-import { gameRandom } from './rng.js';
+// Titik dengar tiap anomali: [x, y] — tersebar mengelilingi sumbernya.
+export const LISTEN_POINTS = {
+  'SUARA 7': [[640, 250], [610, 420], [1010, 250]],
+  'GEMA 3': [[180, 420], [560, 470], [560, 180]],
+  'BISIK 9': [[830, 180], [900, 520], [1080, 180]],
+};
 
-// The three listen points, spread across the map so the hunter must travel.
-export function buildListenPoints() {
-  return [
-    { id: 'A', x: 420, y: 500, done: false, bearing: null },
-    { id: 'B', x: 3100, y: 620, done: false, bearing: null },
-    { id: 'C', x: 1750, y: 2350, done: false, bearing: null },
-  ];
+export function pointsFor(name) {
+  return LISTEN_POINTS[name].map(([x, y], i) => ({ x: x, y: y, n: i + 1, visited: false }));
 }
 
-// How many bearings are recorded so far — drives the HUD progress "1/3".
-export function bearingsTaken(state) {
-  return state.bearings.length;
+// Radius lingkaran sumber: 400 -> 200 -> 80 px per kunjungan; 40 px saat terungkap.
+export function sourceRadius(visitedCount) {
+  if (visitedCount <= 0) return 400;
+  if (visitedCount === 1) return 200;
+  if (visitedCount === 2) return 80;
+  return 40;
 }
 
-// Near enough to a listen point to take a bearing (generous radius so the
-// mechanic is reachable, tight enough that the player must actually fly).
-export function nearListenPoint(state) {
-  for (const p of state.listen) {
-    if (!p.done && Math.hypot(state.ship.x - p.x, state.ship.y - p.y) < 190) return p;
+// Sumber terungkap hanya bila 3/3 titik dengar dikunjungi.
+export function sourceRevealed(visitedCount) {
+  return visitedCount >= 3;
+}
+
+// Cek kunjungan: titik dengar tercapai bila kapal masuk radius 42 px.
+// Kembalikan indeks titik yang baru dikunjungi, atau -1 bila tidak ada.
+export function visitCheck(points, shipX, shipY) {
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (!p.visited && Math.hypot(p.x - shipX, p.y - shipY) < 42) {
+      p.visited = true;
+      return i;
+    }
   }
-  return null;
+  return -1;
 }
 
-// Record a bearing from a listen point toward the hidden source. The error
-// is drawn once from the seeded stream, so the same play always triangulates
-// to the same zone.
-export function recordBearing(state, point) {
-  const trueAngle = Math.atan2(state.source.y - point.y, state.source.x - point.x);
-  const error = (gameRandom() - 0.5) * 0.21;
-  point.done = true;
-  point.bearing = trueAngle + error;
-  state.bearings.push({ x: point.x, y: point.y, angle: point.bearing });
-  if (state.bearings.length >= 3) state.zone = intersectBearings(state.bearings);
-  return point.bearing;
-}
-
-// Intersection of the first two bearing lines, pulled toward the third line's
-// closest point: the honest centre of three imperfect ears.
-export function intersectBearings(lines) {
-  const [a, b, c] = lines;
-  const p = lineIntersection(a, b) || { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const q = closestOnLine(c, p);
-  return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, r: 240 };
-}
-
-function lineIntersection(a, b) {
-  const dx1 = Math.cos(a.angle), dy1 = Math.sin(a.angle);
-  const dx2 = Math.cos(b.angle), dy2 = Math.sin(b.angle);
-  const det = dx1 * dy2 - dy1 * dx2;
-  if (Math.abs(det) < 0.0001) return null;
-  const t = ((b.x - a.x) * dy2 - (b.y - a.y) * dx2) / det;
-  return { x: a.x + dx1 * t, y: a.y + dy1 * t };
-}
-
-function closestOnLine(line, p) {
-  const dx = Math.cos(line.angle), dy = Math.sin(line.angle);
-  const t = (p.x - line.x) * dx + (p.y - line.y) * dy;
-  return { x: line.x + dx * t, y: line.y + dy * t };
+// Hitung titik yang sudah dikunjungi.
+export function visitedCount(points) {
+  let n = 0;
+  for (const p of points) if (p.visited) n++;
+  return n;
 }

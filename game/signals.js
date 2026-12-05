@@ -1,71 +1,44 @@
-// signals.js — the three anomalies and the hidden sources behind them.
-// Each decoded fragment opens the next link of the story chain, so the
-// discovery changes where the hunter flies next. Sources sit far apart:
-// the map rewards whoever flies further into the dark.
+// signals.js — tiga anomali deep space + kekuatan sinyal (gradien panas-dingin).
+// Satu tugas: data anomali dan rumus kekuatan sinyal dari jarak kapal ke sumber.
+// Seed tetap: mulberry32(1107) — tidak ada Math.random() tak ber-seed di file ini.
 
-import { gameRandom, signalNoise } from './rng.js';
-
-// The story chain: one fragment per anomaly. The log text of each fragment
-// is the clue that points at the next anomaly.
-export const FRAGMENTS = [
-  {
-    id: 1,
-    anomaly: 'SUARA 7',
-    title: 'Pesan #01 — Kapten',
-    text: '“Kami mendengar denting dari balik SUARA 7. Ikuti bisikan kaca.”',
-    clue: 'Bisikan datang dari timur jauh — cari BISIKAN KACA.',
-  },
-  {
-    id: 2,
-    anomaly: 'BISIKAN KACA',
-    title: 'Pesan #02 — Navigator',
-    text: '“Kaca bergetar menyebut nama GEMA TUA. Ia menunggu di utara gelap.”',
-    clue: 'Gema tertua bersembunyi di utara — cari GEMA TUA.',
-  },
-  {
-    id: 3,
-    anomaly: 'GEMA TUA',
-    title: 'Pesan #03 — Suara Asing',
-    text: '“Terima kasih sudah mendengar. Kami pulang. Sinyal ini milikmu.”',
-    clue: 'Semua fragmen terdekode — misi selesai.',
-  },
+// Tiga anomali yang diburu, berurutan sesuai cerita berantai fragmen.
+export const ANOMALIES = [
+  { name: 'SUARA 7', x: 860, y: 430, color: '#57e6ff', pulse: 1.0 },
+  { name: 'GEMA 3', x: 300, y: 210, color: '#b78cff', pulse: 0.8 },
+  { name: 'BISIK 9', x: 1010, y: 330, color: '#ffb35e', pulse: 1.2 },
 ];
 
-// Anomaly bodies on the deep map: fixed seeded positions, far from the start
-// so each leg of the hunt is longer than the last.
-export function buildAnomalies() {
-  return [
-    { name: 'SUARA 7', x: 1500, y: 900, r: 150, hue: 190, seed: 11 },
-    { name: 'BISIKAN KACA', x: 2750, y: 1750, r: 170, hue: 280, seed: 23 },
-    { name: 'GEMA TUA', x: 900, y: 2200, r: 190, hue: 45, seed: 37 },
-  ];
+// Kekuatan sinyal 0-100%: 100% di <80 px, 0% di >900 px, lurus di antaranya.
+export function signalStrength(shipX, shipY, target) {
+  const d = Math.hypot(target.x - shipX, target.y - shipY);
+  if (d <= 80) return 100;
+  if (d >= 900) return 0;
+  return Math.round(100 * (1 - (d - 80) / 820));
 }
 
-// Hidden source of the current fragment: near its anomaly, offset by the
-// seeded stream so the exact point is found by listening, not by looking.
-export function sourceForFragment(index) {
-  const a = buildAnomalies()[index];
-  const dx = (gameRandom() - 0.5) * 260;
-  const dy = (gameRandom() - 0.5) * 260;
-  return { x: a.x + dx, y: a.y + dy, anomaly: a };
+// Kata sifat kekuatan sinyal — tampil di bawah bar HUD tengah.
+export function signalWord(pct) {
+  if (pct >= 80) return 'JERNIH';
+  if (pct >= 50) return 'CUKUP JERNIH';
+  if (pct >= 25) return 'LEMAH';
+  return 'HAMPIR HILANG';
 }
 
-// Signal strength at a point: 0..100, rising steeply as the ship closes in,
-// with a deterministic static wobble so the meter feels alive.
-export function signalAt(state, x, y) {
-  const s = state.source;
-  const d = Math.hypot(x - s.x, y - s.y);
-  const base = 100 * Math.exp(-d / 620);
-  const wobble = signalNoise(state.tick, x, y);
-  return Math.max(0, Math.min(100, base + wobble));
+// Panah panas-dingin: +1 bila jarak mengecil (mendekat), -1 bila menjauh, 0 bila diam.
+export function heatArrow(prevDist, dist) {
+  if (prevDist === null) return 0;
+  if (dist < prevDist - 2) return 1;
+  if (dist > prevDist + 2) return -1;
+  return 0;
 }
 
-// The ship is close enough to decode when the signal is strong and clear.
-export function canDecode(state) {
-  return state.signal >= 82 && state.zone !== null;
+// Intensitas statik tepi layar: makin kuat sinyal, makin ramai garis bergelombang.
+export function staticLevel(pct) {
+  return pct / 100;
 }
 
-// Short label for the HUD: which anomaly the current fragment belongs to.
-export function currentAnomalyName(index) {
-  return FRAGMENTS[index].anomaly;
+// Jarak kapal ke anomali target — dipakai panah panas-dingin dan logika dekode.
+export function distanceTo(shipX, shipY, target) {
+  return Math.hypot(target.x - shipX, target.y - shipY);
 }
